@@ -1,7 +1,11 @@
 name: CI-Go
 on: [push, pull_request]
+permissions: {}
+
 jobs:
   build:
+    permissions:
+      contents: read
     uses: untillpro/ci-action/.github/workflows/ci.yml@main
     with:
       go_race: "true"
