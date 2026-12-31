@@ -1747,8 +1747,6 @@ func copyFixedSizeValue(dest *flatbuffers.Builder, src *Buffer, f *Field, before
 // Useful to check float64 values came from JSON
 func IsFloat64ValueFitsIntoField(f *Field, float64Src float64) bool {
 	switch {
-	case float64Src == 0:
-		return true
 	case float64Src == float64(int16(float64Src)):
 		if f.Ft == FieldTypeInt16 {
 			return true
@@ -1756,7 +1754,7 @@ func IsFloat64ValueFitsIntoField(f *Field, float64Src float64) bool {
 		fallthrough
 	case float64Src == float64(int32(float64Src)):
 		res := f.Ft == FieldTypeInt32 || f.Ft == FieldTypeInt64 || f.Ft == FieldTypeFloat64 || f.Ft == FieldTypeFloat32
-		if float64Src > 0 && float64Src <= 255 {
+		if float64Src >= 0 && float64Src <= math.MaxUint8 {
 			return res || f.Ft == FieldTypeByte
 		}
 		return res
@@ -1795,9 +1793,11 @@ func encodeFixedSizeValue(bl *flatbuffers.Builder, f *Field, value interface{}, 
 		case FieldTypeFloat64:
 			beforePrepend()
 			bl.PrependFloat64(val)
-		default:
+		case FieldTypeByte:
 			beforePrepend()
 			bl.PrependByte(byte(val))
+		default:
+			return false
 		}
 	case float32:
 		if f.Ft != FieldTypeFloat32 {
@@ -1832,13 +1832,13 @@ func encodeFixedSizeValue(bl *flatbuffers.Builder, f *Field, value interface{}, 
 	case int:
 		switch f.Ft {
 		case FieldTypeInt16:
-			if math.Abs(float64(val)) > math.MaxInt16 {
+			if val < math.MinInt16 || val > math.MaxInt16 {
 				return false
 			}
 			beforePrepend()
 			bl.PrependInt16(int16(val))
 		case FieldTypeInt32:
-			if math.Abs(float64(val)) > math.MaxInt32 {
+			if val < math.MinInt32 || val > math.MaxInt32 {
 				return false
 			}
 			beforePrepend()
@@ -1858,12 +1858,14 @@ func encodeFixedSizeValue(bl *flatbuffers.Builder, f *Field, value interface{}, 
 		case FieldTypeFloat64:
 			beforePrepend()
 			bl.PrependFloat64(float64(val))
-		default:
-			if math.Abs(float64(val)) > 255 {
+		case FieldTypeByte:
+			if val < 0 || val > math.MaxUint8 {
 				return false
 			}
 			beforePrepend()
 			bl.PrependByte(byte(val))
+		default:
+			return false
 		}
 	default:
 		return false

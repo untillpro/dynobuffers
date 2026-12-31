@@ -9,6 +9,7 @@ package dynobuffers
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"testing"
@@ -17,6 +18,53 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v2"
 )
+
+func TestEncodeNumericBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		ft   FieldType
+		in   interface{}
+		want interface{}
+	}{
+		{FieldTypeByte, -1, nil},
+		{FieldTypeByte, 0, byte(0)},
+		{FieldTypeByte, 255, byte(255)},
+		{FieldTypeByte, 256, nil},
+		{FieldTypeInt16, math.MinInt16 - 1, nil},
+		{FieldTypeInt16, math.MinInt16, int16(math.MinInt16)},
+		{FieldTypeInt16, math.MaxInt16, int16(math.MaxInt16)},
+		{FieldTypeInt16, math.MaxInt16 + 1, nil},
+		{FieldTypeInt32, math.MinInt32, int32(math.MinInt32)},
+		{FieldTypeInt32, math.MaxInt32, int32(math.MaxInt32)},
+		{FieldTypeBool, 1, nil},
+		{FieldTypeBool, float64(0), nil},
+		{FieldTypeByte, float64(0), byte(0)},
+		{FieldTypeInt16, float64(0), int16(0)},
+		{FieldTypeInt32, float64(0), int32(0)},
+		{FieldTypeInt64, float64(0), int64(0)},
+		{FieldTypeFloat32, float64(0), float32(0)},
+		{FieldTypeFloat64, float64(0), float64(0)},
+	} {
+		t.Run(fmt.Sprintf("%s/%T(%v)", fieldTypesNamesMap[tc.ft], tc.in, tc.in), func(t *testing.T) {
+			s := NewScheme().AddField("v", tc.ft, false)
+			b := NewBuffer(s)
+			defer b.Release()
+			b.Set("v", tc.in)
+			data, err := b.ToBytes()
+			if tc.want == nil {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			result := ReadBuffer(data, s)
+			defer result.Release()
+			require.Equal(t, tc.want, result.Get("v"))
+		})
+	}
+}
+
+func TestFloat64ZeroDoesNotFitBool(t *testing.T) {
+	require.False(t, IsFloat64ValueFitsIntoField(&Field{Ft: FieldTypeBool}, 0))
+}
 
 func TestBasicUsage(t *testing.T) {
 	require := require.New(t)
